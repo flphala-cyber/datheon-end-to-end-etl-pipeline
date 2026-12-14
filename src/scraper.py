@@ -2,6 +2,7 @@
 import logging
 import time
 from typing import Any
+from urllib.parse import urljoin
 
 import requests
 from bs4 import BeautifulSoup
@@ -13,8 +14,10 @@ logging.basicConfig(
     format="%(asctime)s - %(levelname)s - %(message)s"
 )
 
+
 def scrape_books(max_pages: int = 3) -> list[dict[str, Any]]:
-    """Extract book records from Books to Scrape."""
+    """Extract book records with unique product identifiers."""
+
     books = []
     session = requests.Session()
 
@@ -36,23 +39,41 @@ def scrape_books(max_pages: int = 3) -> list[dict[str, Any]]:
             break
 
         for article in articles:
-            title = article.h3.a.get("title", "").strip()
-            price_text = article.select_one(".price_color").get_text(strip=True)
-            rating_class = article.select_one(".star-rating").get("class", [])
+            link = article.h3.a
+
+            title = link.get("title", "").strip()
+            product_url = urljoin(url, link.get("href", ""))
+
+            price_text = article.select_one(
+                ".price_color"
+            ).get_text(strip=True)
+
+            rating_class = article.select_one(
+                ".star-rating"
+            ).get("class", [])
+
             rating = next(
                 (word for word in rating_class if word != "star-rating"),
                 None
             )
 
             books.append({
+                "product_id": product_url,
+                "product_url": product_url,
                 "title": title,
                 "price": price_text,
                 "rating": rating,
                 "source_page": page
             })
 
-        logging.info("Page %s: extracted %s books", page, len(articles))
+        logging.info(
+            "Page %s: extracted %s books",
+            page,
+            len(articles)
+        )
+
         time.sleep(1)
 
     logging.info("Total books extracted: %s", len(books))
+
     return books
